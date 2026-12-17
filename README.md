@@ -1,6 +1,6 @@
 # FlClash RS
 
-用 **Rust** 重写的 [FlClash](https://github.com/chen08209/FlClash) 桌面客户端（Linux / egui），
+用 **Rust** 重写的 [FlClash](https://github.com/concord-net/FlClash) 桌面客户端（Linux / egui），
 复用 FlClash 的 Rust 内核 **concord**，完整实现了客户端侧的协议接入、配置/订阅管理、
 系统集成与界面。
 
@@ -373,7 +373,7 @@ shot <name> | quit
 
 ## 许可与致谢
 
-- 界面与功能对齐 [FlClash](https://github.com/chen08209/FlClash)（GPL-3.0）与
+- 界面与功能对齐 [FlClash](https://github.com/concord-net/FlClash)（GPL-3.0）与
   [prism_ui](https://github.com/chen08209/prism_ui) 的设计语言；内核协议来自
   [concord](https://github.com/concord-net/concord)；项目以 GPL-3.0 发布。
 - 字体：Noto Sans CJK SC、JetBrains Mono；图标：[egui-phosphor](https://github.com/Amjad50/egui_phosphor)。
