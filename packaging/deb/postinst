@@ -1,0 +1,20 @@
+#!/bin/sh
+# Refresh the desktop database and the hicolor icon cache after install.
+set -e
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+
+# If the user already installed the privileged helper service, restart it so
+# an upgrade runs the new helper binary (pinned to the new core binary).
+# `try-restart` leaves a stopped service stopped.
+if command -v systemctl >/dev/null 2>&1 \
+    && [ -f /etc/systemd/system/flclash-rs-helper.service ]; then
+    systemctl try-restart flclash-rs-helper.service >/dev/null 2>&1 || true
+fi
+
+exit 0

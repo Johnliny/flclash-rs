@@ -1,0 +1,25 @@
+[package]
+name = "flclash-helper"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Privileged helper daemon for FlClash RS: starts the Concord core with the privileges TUN mode needs"
+
+[lib]
+name = "flclash_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "flclash-rs-helper"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+libc = { workspace = true }
+rand = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

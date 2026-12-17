@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=FlClash RS
+Name[zh_CN]=FlClash RS
+GenericName=Proxy Client
+GenericName[zh_CN]=代理客户端
+Comment=Modern proxy client (Rust rewrite of FlClash)
+Comment[zh_CN]=现代化代理客户端（FlClash 的 Rust 重写）
+Exec=flclash-rs
+Icon=flclash-rs
+Terminal=false
+Categories=Network;
+Keywords=proxy;clash;vpn;tun;flclash;
+Keywords[zh_CN]=代理;节点;订阅;科学上网;
+StartupNotify=false
+StartupWMClass=flclash-rs

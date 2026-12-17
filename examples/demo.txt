@@ -1,0 +1,57 @@
+# FlClash RS scripted demo — synthetic fixture, no core/network needed.
+# Run: flclash-rs --demo examples/demo.txt --screenshot docs/screenshots/demo
+synthetic
+
+# Dashboard + outbound probe
+page dashboard
+wait 500
+shot 01-dashboard
+probe
+wait 300
+shot 02-dashboard-probe
+
+# Proxy mode + selection + delay test
+mode global
+select-proxy 节点选择|日本 东京 02
+test-delay 日本 东京 02
+wait 300
+page proxies
+wait 400
+shot 03-proxies-global
+mode rule
+wait 200
+
+# Profiles: list, editor, add dialog
+page profiles
+wait 400
+shot 04-profiles
+edit-profile
+wait 400
+shot 05-profiles-edit
+add-profile custom
+wait 400
+shot 06-profiles-add
+
+# Requests: DNS tab
+requests-tab dns
+wait 400
+shot 07-requests-dns
+page requests
+wait 400
+shot 08-requests-connections
+
+# Logs, settings, about
+page logs
+wait 400
+shot 09-logs
+page settings
+wait 400
+shot 10-settings
+toast success 演示脚本执行完成
+page about
+wait 400
+shot 11-about
+
+stop-engine
+wait 200
+quit

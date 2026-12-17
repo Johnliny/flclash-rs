@@ -1,0 +1,33 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: flclash-rs
+Upstream-Contact: FlClash RS contributors
+Source: https://github.com/concord-net/FlClash
+Comment: Rust rewrite of FlClash. The package bundles the Concord core
+ executable (concord-net/concord), the GEO databases, the bundled font and
+ the application icon.
+
+Files: *
+Copyright: FlClash RS contributors
+License: GPL-3.0-only
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, version 3 of the License.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+Files: usr/lib/flclash-rs/concord
+Copyright: Concord contributors
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option)
+ any later version.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+
+Files: usr/share/flclash-rs/data/*
+Copyright: MetaCubeX (geoip/geosite databases)
+License: GPL-3.0-only
+ The bundled GEO databases are distributed with the upstream project.

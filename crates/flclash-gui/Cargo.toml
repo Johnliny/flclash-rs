@@ -1,0 +1,18 @@
+[package]
+name = "flclash-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "egui desktop UI for FlClash RS"
+
+[dependencies]
+flclash-core = { path = "../flclash-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true }
+egui-phosphor = { workspace = true, features = ["fill"] }
+image = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+open = { workspace = true }

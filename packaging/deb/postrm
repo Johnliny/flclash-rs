@@ -1,0 +1,30 @@
+#!/bin/sh
+# Refresh the desktop database and the hicolor icon cache after removal.
+set -e
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+
+# Stop and remove the privileged helper service if the user installed it.
+# During an upgrade (`upgrade` / `abort-upgrade` / `failed-upgrade`) the
+# service must keep running: the new package's postinst restarts it against
+# the new helper binary and the new core, and `systemctl disable --now` here
+# would otherwise make the freshly installed package fall back to a direct
+# (unprivileged) core on the next launch.
+case "${1:-}" in
+    remove|purge|disappear)
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl disable --now flclash-rs-helper.service >/dev/null 2>&1 || true
+        fi
+        rm -f /etc/systemd/system/flclash-rs-helper.service
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+
+exit 0
