@@ -1119,6 +1119,16 @@ impl Worker {
                 return self.fail_apply("构建配置失败", &err);
             }
         };
+        if !settings.dns_override {
+            for entry in profile::ignored_dns_upstreams(&yaml) {
+                self.shared.notice(
+                    NoticeLevel::Warning,
+                    format!(
+                        "已忽略已停服的 DNS 上游 {entry}（DNS.SB 已停止服务，域名解析到回环地址）"
+                    ),
+                );
+            }
+        }
         if let Err(err) = profile::write_config(&self.paths, &content) {
             return self.fail_apply("写入配置失败", &err);
         }

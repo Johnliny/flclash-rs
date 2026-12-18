@@ -74,6 +74,21 @@ const PRIVATE_ROUTE_ADDRESS: [&str; 11] = [
     "fe80::/10",
     "ff00::/8",
 ];
+/// Hosts of a public DNS service that has shut down. DNS.SB stopped serving
+/// and its names now resolve to `127.0.0.1` / `::1`, so a profile whose DNS
+/// `fallback` still lists one makes the core dial `127.0.0.1:443` on every
+/// fallback query and log a `dial DIRECT ... Connection refused` warning each
+/// time. The DNS server lists that the app keeps from the profile drop these.
+const DEAD_DNS_HOSTS: [&str; 2] = ["dns.sb", "doh.sb"];
+const DEAD_DNS_SUFFIXES: [&str; 2] = [".dns.sb", ".doh.sb"];
+/// DNS keys that hold a list of upstream servers.
+const DNS_UPSTREAM_KEYS: [&str; 5] = [
+    "nameserver",
+    "fallback",
+    "default-nameserver",
+    "proxy-server-nameserver",
+    "direct-nameserver",
+];
 
 /// Errors raised while validating a profile: the message is the first issue
 /// reported by the core (`config.validate`) and is safe to show to the user.
@@ -248,6 +263,85 @@ fn text_list(items: &[&str]) -> Yaml {
     )
 }
 
+/// Extracts the host part of a DNS upstream entry, stripping the scheme, path,
+/// userinfo and port. Returns `None` when the entry carries no host.
+fn dns_upstream_host(entry: &str) -> Option<String> {
+    let rest = entry.split_once("://").map_or(entry, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else if authority.matches(':').count() > 1 {
+        // A bare IPv6 literal such as `::1` carries no port.
+        authority
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
+}
+
+/// Returns whether `entry` points at a DNS service that has shut down.
+fn is_dead_dns_upstream(entry: &str) -> bool {
+    let Some(host) = dns_upstream_host(entry) else {
+        return false;
+    };
+    DEAD_DNS_HOSTS.contains(&host.as_str())
+        || DEAD_DNS_SUFFIXES
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+}
+
+/// Drops dead DNS upstream entries from the profile's `dns` server lists and
+/// returns the dropped entries.
+fn prune_dead_dns_upstreams(config: &mut Mapping) -> Vec<String> {
+    let mut dropped = Vec::new();
+    let Some(Yaml::Mapping(dns)) = config.get_mut("dns") else {
+        return dropped;
+    };
+    for field in DNS_UPSTREAM_KEYS {
+        let Some(Yaml::Sequence(items)) = dns.get_mut(field) else {
+            continue;
+        };
+        items.retain(|item| match item.as_str() {
+            Some(entry) if is_dead_dns_upstream(entry) => {
+                dropped.push(entry.to_string());
+                false
+            }
+            _ => true,
+        });
+    }
+    dropped
+}
+
+/// Lists the dead DNS upstream entries a profile still carries, so the engine
+/// can tell the user they were ignored. Parses the YAML without mutating it.
+pub fn ignored_dns_upstreams(profile_yaml: &str) -> Vec<String> {
+    let Ok(document) = serde_yaml::from_str::<Yaml>(profile_yaml) else {
+        return Vec::new();
+    };
+    let Some(mapping) = document.as_mapping() else {
+        return Vec::new();
+    };
+    let Some(Yaml::Mapping(dns)) = mapping.get("dns") else {
+        return Vec::new();
+    };
+    let mut entries: Vec<String> = Vec::new();
+    for field in DNS_UPSTREAM_KEYS {
+        let Some(Yaml::Sequence(items)) = dns.get(field) else {
+            continue;
+        };
+        for item in items {
+            if let Some(entry) = item.as_str() {
+                if is_dead_dns_upstream(entry) && !entries.iter().any(|e| e == entry) {
+                    entries.push(entry.to_string());
+                }
+            }
+        }
+    }
+    entries
+}
+
 /// Overwrite the engine-owned keys of `config` with the values from `settings`.
 fn apply_settings(config: &mut Mapping, settings: &AppSettings) {
     // Inbounds: only the mixed port is enabled; the other listeners stay off.
@@ -288,6 +382,12 @@ fn apply_settings(config: &mut Mapping, settings: &AppSettings) {
     apply_tun(config, settings);
     if settings.dns_override {
         insert(config, "dns", build_dns(settings));
+    } else {
+        for entry in prune_dead_dns_upstreams(config) {
+            eprintln!(
+                "[profile] ignoring dead DNS upstream {entry}: the service has shut down and its host resolves to a loopback address"
+            );
+        }
     }
 
     // Keep the core from persisting selections/fake-IP cache into its home.
@@ -1644,6 +1744,118 @@ proxies: []
         let map = yaml_map(&merged);
         assert!(map.contains_key("unknown-key"));
         assert_eq!(yaml_str(&map, "mode"), "rule");
+    }
+
+    #[test]
+    fn build_drops_dead_dns_upstreams_from_the_profile_dns() {
+        let profile = "dns:\n  enable: true\n  nameserver: ['https://doh.pub/dns-query', 'https://doh.dns.sb/dns-query']\n  fallback: ['https://dns.cloudflare.com/dns-query', 'https://dns.google/dns-query', 'https://doh.dns.sb/dns-query', 'tls://8.8.4.4:853']\n  default-nameserver: [119.29.29.29, 'dns.sb']\nproxies: []\n";
+        let settings = AppSettings::default();
+        let merged = ConfigBuilder::build(&settings, profile).unwrap();
+        let map = yaml_map(&merged);
+        let dns = yaml_get(&map, "dns").as_mapping().unwrap();
+        let fallback: Vec<&str> = dns
+            .get("fallback")
+            .and_then(Yaml::as_sequence)
+            .unwrap()
+            .iter()
+            .filter_map(Yaml::as_str)
+            .collect();
+        assert_eq!(
+            fallback,
+            vec![
+                "https://dns.cloudflare.com/dns-query",
+                "https://dns.google/dns-query",
+                "tls://8.8.4.4:853"
+            ]
+        );
+        let nameserver: Vec<&str> = dns
+            .get("nameserver")
+            .and_then(Yaml::as_sequence)
+            .unwrap()
+            .iter()
+            .filter_map(Yaml::as_str)
+            .collect();
+        assert_eq!(nameserver, vec!["https://doh.pub/dns-query"]);
+        let defaults: Vec<&str> = dns
+            .get("default-nameserver")
+            .and_then(Yaml::as_sequence)
+            .unwrap()
+            .iter()
+            .filter_map(Yaml::as_str)
+            .collect();
+        assert_eq!(defaults, vec!["119.29.29.29"]);
+
+        let ignored = ignored_dns_upstreams(profile);
+        assert_eq!(
+            ignored,
+            vec![
+                "https://doh.dns.sb/dns-query".to_string(),
+                "dns.sb".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn build_keeps_live_dns_upstreams() {
+        let profile = "dns:\n  fallback: ['https://doh.sbs/dns-query', 'https://dns.google/dns-query', 'tls://8.8.4.4:853', '1.1.1.1']\nproxies: []\n";
+        let settings = AppSettings::default();
+        let merged = ConfigBuilder::build(&settings, profile).unwrap();
+        let map = yaml_map(&merged);
+        let dns = yaml_get(&map, "dns").as_mapping().unwrap();
+        let fallback: Vec<&str> = dns
+            .get("fallback")
+            .and_then(Yaml::as_sequence)
+            .unwrap()
+            .iter()
+            .filter_map(Yaml::as_str)
+            .collect();
+        assert_eq!(fallback.len(), 4);
+        assert!(ignored_dns_upstreams(profile).is_empty());
+    }
+
+    #[test]
+    fn dns_override_replaces_the_profile_dns_without_dead_upstreams() {
+        let profile =
+            "dns:\n  fallback: ['https://doh.dns.sb/dns-query']\nproxies: []\n";
+        let mut settings = AppSettings::default();
+        settings.dns_override = true;
+        let merged = ConfigBuilder::build(&settings, profile).unwrap();
+        let map = yaml_map(&merged);
+        let dns = yaml_get(&map, "dns").as_mapping().unwrap();
+        let text = serde_yaml::to_string(dns).unwrap();
+        assert!(!text.contains("dns.sb"), "{text}");
+        let fallback = dns.get("fallback").and_then(Yaml::as_sequence);
+        assert!(
+            fallback.map(|items| items.is_empty()).unwrap_or(true),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn classifies_dns_upstream_hosts() {
+        for dead in [
+            "https://doh.dns.sb/dns-query",
+            "tls://doh.dns.sb:853",
+            "dns.sb",
+            "https://dns.sb/dns-query",
+            "https://doh.sb/dns-query",
+            "https://doh.dns.sb./dns-query",
+        ] {
+            assert!(is_dead_dns_upstream(dead), "{dead}");
+        }
+        for live in [
+            "https://doh.pub/dns-query",
+            "https://dns.google/dns-query",
+            "https://doh.sbs/dns-query",
+            "https://dns.google/dns-query?x=dns.sb",
+            "tls://8.8.4.4:853",
+            "1.1.1.1",
+            "[::1]:53",
+            "127.0.0.1:5353",
+            "dhcp://en0",
+        ] {
+            assert!(!is_dead_dns_upstream(live), "{live}");
+        }
     }
 
     #[test]

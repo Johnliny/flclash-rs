@@ -8,7 +8,7 @@
 > 纯 Rust 工作区：`egui` 绘制界面、`tokio` 驱动内核进程与 RPC、`rusqlite` 读写数据、
 > 自绘无边框标题栏与 Material 3 风格主题；内核继续使用 concord（通过 Unix socket + JSON-RPC 2.0 接入）。
 >
-> 代码规模：64 个 `.rs` 文件，约 4.61 万行（源码约 4.08 万行 + 测试约 0.53 万行）；352 个非忽略测试全部通过
+> 代码规模：64 个 `.rs` 文件，约 4.64 万行（源码约 4.10 万行 + 测试约 0.53 万行）；356 个非忽略测试全部通过
 > （另有 11 个真实内核/系统 `#[ignore]` 用例）。另提供 `packaging/build-deb.sh`，一条命令生成可直接安装的
 > Debian 安装包（内置 concord 内核、特权 helper 服务、GEO 数据、字体图标与桌面入口）。
 
@@ -71,6 +71,11 @@
 - **以 root / sudo 运行（TUN 备选）**：`sudo ./flclash-rs` 时自动恢复调用用户的桌面会话环境（D-Bus、
   Wayland/X11、runtime dir、Xauthority），并从调用用户的 FlClash 数据目录导入配置；数据写入 root 独立目录
   `/root/.local/share/flclash-rs`，单实例锁与内核 socket 同样隔离，不修改调用用户的开机自启项。
+- **失效 DNS 上游清理**：未开启「DNS 覆盖」、沿用订阅自带的 `dns` 块时，生成内核配置会自动剔除已停服的
+  DNS.SB 系上游（`doh.dns.sb`、`dns.sb`、`doh.sb` 及其子域——该服务已停服，域名现解析到 `127.0.0.1`/`::1`，
+  内核会把它们当作回退上游，每次回退查询都去拨 `127.0.0.1:443` 并刷 `dial DIRECT (match RuleSet/lancidr)
+  … Connection refused` WARN），并在发起连接时以 Toast 说明被忽略的条目；其余上游与 `fallback-filter` 等
+  字段保持不变。显式配置的本地 DNS（如 `127.0.0.1:5353`）不会被剔除。
 - **自动化验证**：`--screenshot [DIR]` 内置页面巡览（合成数据，无需内核/网络）；`--demo <FILE>`
   可脚本化执行动作、页面跳转、演示状态并截图，既支持 `synthetic` 也支持 `live`（真实内核）。
 - **Debian 安装包**：`packaging/build-deb.sh` 构建并打包为 `dist/flclash-rs_<版本>_<架构>.deb`，
